@@ -1,0 +1,132 @@
+"use client";
+
+import { motion, AnimatePresence } from "framer-motion";
+import { useState } from "react";
+import { XCircle, AlertTriangle, CheckCircle2, Loader2 } from "lucide-react";
+import toast from "react-hot-toast";
+
+const MY_AUCTIONS = [
+    { id: "auction-1", title: "Rolex Daytona 2024 Edition", topBid: 5000, bids: 29, image: "https://images.stockx.com/images/Rolex-Daytona-116500LN-White-Dial-Product.jpg" },
+    { id: "auction-2", title: "Air Jordan 1 OG Chicago", topBid: 2600, bids: 18, image: "https://images.stockx.com/images/Air-Jordan-1-Retro-High-OG-Chicago-2015-Product.jpg" },
+    { id: "auction-3", title: "Gibson Les Paul 1959", topBid: 12500, bids: 12, image: "https://images.stockx.com/images/Gibson-Les-Paul-Standard-Sunburst.jpg" },
+];
+
+export default function OrganizerCloseAuctions() {
+    const [auctions, setAuctions] = useState(MY_AUCTIONS);
+    const [closing, setClosing] = useState<string | null>(null);
+    const [confirm, setConfirm] = useState<string | null>(null);
+
+    const handleClose = async (id: string) => {
+        setConfirm(null);
+        setClosing(id);
+
+        try {
+            await new Promise(resolve => setTimeout(resolve, 1500));
+            setAuctions(auctions.filter(a => a.id !== id));
+            toast.success("Auction ended successfully!");
+        } catch (error) {
+            toast.error("Failed to close auction");
+        } finally {
+            setClosing(null);
+        }
+    };
+
+    return (
+        <div className="p-6 sm:p-8 max-w-5xl mx-auto space-y-8">
+            {/* Header */}
+            <motion.div initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }}>
+                <p className="font-dm-sans text-[11px] text-cb-muted uppercase tracking-widest font-bold mb-1">Organizer Console</p>
+                <h1 className="font-bebas text-4xl sm:text-5xl text-white tracking-widest">CLOSE AUCTIONS</h1>
+                <p className="text-cb-muted text-sm mt-2">End your live auctions and declare winners</p>
+            </motion.div>
+
+            {/* Active Auctions */}
+            <AnimatePresence>
+                {auctions.length > 0 ? (
+                    <div className="grid grid-cols-1 gap-4">
+                        {auctions.map((auction) => (
+                            <motion.div
+                                key={auction.id}
+                                initial={{ opacity: 0, y: 20 }}
+                                animate={{ opacity: 1, y: 0 }}
+                                exit={{ opacity: 0, y: -20 }}
+                                className="bg-cb-surface/30 border border-cb-border/30 rounded-2xl p-6 hover:border-cb-primary/30 transition-all"
+                            >
+                                <div className="flex items-start justify-between mb-4">
+                                    <div>
+                                        <h3 className="font-dm-sans font-bold text-white text-lg">{auction.title}</h3>
+                                        <p className="text-cb-muted text-sm mt-1">{auction.bids} bids • Top: ₢{auction.topBid.toLocaleString()}</p>
+                                    </div>
+                                    <div className="text-right">
+                                        <div className="w-16 h-16 rounded-lg overflow-hidden flex-shrink-0 bg-cb-core/30 border border-cb-border/20">
+                                            <img src={auction.image} alt={auction.title} className="w-full h-full object-cover" />
+                                        </div>
+                                    </div>
+                                </div>
+
+                                {/* Confirmation Dialog */}
+                                {confirm === auction.id ? (
+                                    <motion.div
+                                        initial={{ opacity: 0, scale: 0.95 }}
+                                        animate={{ opacity: 1, scale: 1 }}
+                                        className="mt-4 p-4 bg-cb-danger/10 border border-cb-danger/30 rounded-lg"
+                                    >
+                                        <div className="flex items-start gap-3 mb-4">
+                                            <AlertTriangle size={20} className="text-cb-danger flex-shrink-0 mt-0.5" />
+                                            <div>
+                                                <p className="font-bold text-white">Are you sure?</p>
+                                                <p className="text-cb-muted text-sm mt-1">This will end the auction and declare the winner. This action cannot be undone.</p>
+                                            </div>
+                                        </div>
+
+                                        <div className="flex gap-3">
+                                            <motion.button
+                                                whileHover={{ scale: 1.02 }}
+                                                whileTap={{ scale: 0.98 }}
+                                                onClick={() => handleClose(auction.id)}
+                                                disabled={closing === auction.id}
+                                                className="flex-1 bg-cb-danger text-white font-bold py-2 rounded-lg hover:bg-cb-danger/90 disabled:opacity-50 transition-all flex items-center justify-center gap-2"
+                                            >
+                                                {closing === auction.id ? (
+                                                    <><Loader2 size={16} className="animate-spin" /> Closing...</>
+                                                ) : (
+                                                    <><XCircle size={16} /> Confirm</>
+                                                )}
+                                            </motion.button>
+                                            <motion.button
+                                                whileHover={{ scale: 1.02 }}
+                                                whileTap={{ scale: 0.98 }}
+                                                onClick={() => setConfirm(null)}
+                                                className="flex-1 bg-cb-surface/30 border border-cb-border/30 text-white font-bold py-2 rounded-lg hover:border-cb-border/60 transition-all"
+                                            >
+                                                Cancel
+                                            </motion.button>
+                                        </div>
+                                    </motion.div>
+                                ) : (
+                                    <motion.button
+                                        whileHover={{ scale: 1.02 }}
+                                        whileTap={{ scale: 0.98 }}
+                                        onClick={() => setConfirm(auction.id)}
+                                        className="w-full bg-cb-danger/20 border border-cb-danger/30 text-cb-danger font-bold py-2 rounded-lg hover:bg-cb-danger/30 transition-all flex items-center justify-center gap-2 mt-4"
+                                    >
+                                        <XCircle size={16} /> Close Auction
+                                    </motion.button>
+                                )}
+                            </motion.div>
+                        ))}
+                    </div>
+                ) : (
+                    <motion.div
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        className="text-center py-12"
+                    >
+                        <CheckCircle2 size={48} className="mx-auto mb-4 text-green-400" />
+                        <p className="text-cb-muted text-lg">No active auctions to close</p>
+                    </motion.div>
+                )}
+            </AnimatePresence>
+        </div>
+    );
+}
