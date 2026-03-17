@@ -1,7 +1,8 @@
 "use client";
 
 import { motion, AnimatePresence } from "framer-motion";
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { createPortal } from "react-dom";
 import { X, Lock, Globe } from "lucide-react";
 
 interface CreateVoiceRoomModalProps {
@@ -13,6 +14,11 @@ interface CreateVoiceRoomModalProps {
 
 export function CreateVoiceRoomModal({ isOpen, onClose, onCreateRoom, isLoading }: CreateVoiceRoomModalProps) {
   const [selectedVisibility, setSelectedVisibility] = useState<"PRIVATE" | "PUBLIC" | null>(null);
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   const handleCreate = async () => {
     if (!selectedVisibility) return;
@@ -20,14 +26,14 @@ export function CreateVoiceRoomModal({ isOpen, onClose, onCreateRoom, isLoading 
     setSelectedVisibility(null);
   };
 
-  return (
+  const modalContent = (
     <AnimatePresence>
       {isOpen && (
         <motion.div
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50"
+          className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/60 backdrop-blur-sm"
           onClick={onClose}
         >
           <motion.div
@@ -128,4 +134,7 @@ export function CreateVoiceRoomModal({ isOpen, onClose, onCreateRoom, isLoading 
       )}
     </AnimatePresence>
   );
+
+  if (!mounted) return null;
+  return createPortal(modalContent, document.body);
 }

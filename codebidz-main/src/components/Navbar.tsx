@@ -14,9 +14,7 @@ import { NumberTicker } from "@/components/NumberTicker";
 const CoinModel3D = dynamic(() => import("@/components/CoinModel3D").then(m => m.CoinModel3D), { ssr: false });
 
 export function Navbar() {
-    const balance = useUserStore((s) => s.balance);
-    const displayName = useUserStore((s) => s.displayName);
-    const email = useUserStore((s) => s.email);
+    const { balance, role, displayName, email, uid } = useUserStore();
     const [bellShake, setBellShake] = useState(false);
     const [dropdownOpen, setDropdownOpen] = useState(false);
     const [notifOpen, setNotifOpen] = useState(false);
@@ -166,14 +164,6 @@ export function Navbar() {
                             <div className="w-2 h-2 rounded-full bg-green-400 shadow-[0_0_8px_rgba(74,222,128,0.8)]" />
                         </div>
                         <span className="font-dm-sans text-[11px] text-neutral-300 uppercase tracking-[0.2em] font-semibold">Live Auctions</span>
-                        {/* Animated bid count */}
-                        <motion.span
-                            animate={{ opacity: [1, 0.5, 1] }}
-                            transition={{ duration: 2, repeat: Infinity }}
-                            className="bg-cb-primary/20 text-cb-primary font-jetbrains text-[10px] px-2 py-0.5 rounded-full border border-cb-primary/30"
-                        >
-                            5 Active
-                        </motion.span>
                     </motion.div>
 
                     {/* ── RIGHT — Controls ── */}
@@ -183,146 +173,156 @@ export function Navbar() {
                         transition={{ delay: 0.6, duration: 0.5 }}
                         className="flex items-center gap-2 sm:gap-3"
                     >
-
-                        {/* Credit Balance Pill — 3D spinning coin */}
-                        <motion.div
-                            whileHover={{ scale: 1.03, boxShadow: "0 0 20px rgba(0,229,255,0.25)" }}
-                            className="hidden sm:flex items-center gap-1 bg-cb-primary/10 border border-cb-primary/25 hover:border-cb-primary/50 rounded-full pr-3 pl-0.5 py-0.5 transition-colors cursor-default"
-                        >
-                            <CoinModel3D size={28} />
-                            <span className="font-jetbrains text-sm text-cb-primary font-bold">
-                                <NumberTicker value={balance} suffix=" C" />
-                            </span>
-                        </motion.div>
-
-                        {/* Notification Bell */}
-                        <div className="relative">
-                            <motion.button
-                                animate={bellShake ? { rotate: [0, -18, 18, -12, 12, -6, 6, 0] } : {}}
-                                transition={{ duration: 0.5 }}
-                                whileHover={{ scale: 1.1 }}
-                                whileTap={{ scale: 0.9 }}
-                                onClick={() => {
-                                    setNotifOpen((v) => !v);
-                                    setDropdownOpen(false);
-                                    setBellShake(true);
-                                    setTimeout(() => setBellShake(false), 600);
-                                }}
-                                className="relative w-9 h-9 flex items-center justify-center rounded-full bg-white/[0.05] hover:bg-white/10 border border-white/10 hover:border-white/20 transition-all text-neutral-300 hover:text-white"
-                            >
-                                <Bell size={14} />
-                                {/* Unread badge with pulse */}
-                                <motion.span
-                                    animate={{ scale: [1, 1.2, 1] }}
-                                    transition={{ duration: 2, repeat: Infinity }}
-                                    className="absolute -top-0.5 -right-0.5 w-4 h-4 rounded-full bg-cb-danger text-white text-[8px] font-bold flex items-center justify-center font-dm-sans shadow-[0_0_6px_rgba(255,59,59,0.6)]"
+                        {uid ? (
+                            <>
+                                {/* Credit Balance Pill — 3D spinning coin */}
+                                <motion.div
+                                    whileHover={{ scale: 1.03, boxShadow: "0 0 20px rgba(0,229,255,0.25)" }}
+                                    className="hidden sm:flex items-center gap-1 bg-cb-primary/10 border border-cb-primary/25 hover:border-cb-primary/50 rounded-full pr-3 pl-0.5 py-0.5 transition-colors cursor-default"
                                 >
-                                    2
-                                </motion.span>
-                            </motion.button>
-
-                            <AnimatePresence>
-                                {notifOpen && (
-                                    <motion.div
-                                        initial={{ opacity: 0, y: 8, scale: 0.95 }}
-                                        animate={{ opacity: 1, y: 0, scale: 1 }}
-                                        exit={{ opacity: 0, y: 8, scale: 0.95 }}
-                                        transition={{ duration: 0.2 }}
-                                        className="absolute right-0 top-12 w-80 bg-[#0D1526]/95 backdrop-blur-xl border border-cb-border/50 rounded-2xl shadow-2xl overflow-hidden"
-                                    >
-                                        <div className="px-4 py-3 border-b border-cb-border/30 flex items-center justify-between">
-                                            <p className="font-dm-sans text-xs text-cb-muted uppercase tracking-widest font-bold">Notifications</p>
-                                            <span className="font-dm-sans text-[10px] text-cb-primary bg-cb-primary/10 border border-cb-primary/20 rounded-full px-2 py-0.5">2 new</span>
-                                        </div>
-                                        {notifications.map((n) => (
-                                            <motion.div
-                                                key={n.id}
-                                                initial={{ opacity: 0, x: -10 }}
-                                                animate={{ opacity: 1, x: 0 }}
-                                                className={`p-3 border-b border-cb-border/20 last:border-0 flex gap-3 hover:bg-white/5 transition-colors cursor-pointer ${n.unread ? "bg-cb-primary/5" : ""}`}
-                                            >
-                                                <div className={`w-1.5 h-1.5 rounded-full mt-1.5 flex-shrink-0 ${n.unread ? "bg-cb-primary animate-pulse" : "bg-transparent"}`} />
-                                                <div>
-                                                    <p className="font-dm-sans text-xs text-white leading-snug">{n.text}</p>
-                                                    <p className="font-dm-sans text-[10px] text-cb-muted mt-0.5">{n.time}</p>
-                                                </div>
-                                            </motion.div>
-                                        ))}
-                                    </motion.div>
-                                )}
-                            </AnimatePresence>
-                        </div>
-
-                        {/* User Avatar + Dropdown */}
-                        <div className="relative">
-                            <motion.button
-                                whileHover={{ scale: 1.05 }}
-                                whileTap={{ scale: 0.95 }}
-                                onClick={() => {
-                                    setDropdownOpen((v) => !v);
-                                    setNotifOpen(false);
-                                }}
-                                className="flex items-center gap-2"
-                            >
-                                {/* Glowing gradient avatar */}
-                                <div className="relative">
-                                    <motion.div
-                                        animate={{ opacity: dropdownOpen ? 1 : 0 }}
-                                        className="absolute -inset-1 bg-cb-primary/30 rounded-full blur-md"
-                                    />
-                                    <div className="relative w-8 h-8 rounded-full bg-gradient-to-br from-cb-primary to-[#38BDF8] flex items-center justify-center text-[#050A14] font-bebas text-sm shadow-[0_0_12px_rgba(0,229,255,0.4)] border border-cb-primary/30">
-                                        {avatarLetter}
-                                    </div>
-                                </div>
-                                <motion.div animate={{ rotate: dropdownOpen ? 180 : 0 }} transition={{ duration: 0.2 }}>
-                                    <ChevronDown size={13} className="text-neutral-400" />
+                                    <CoinModel3D size={28} />
+                                    <span className="font-jetbrains text-sm text-cb-primary font-bold">
+                                        <NumberTicker value={balance} suffix=" C" />
+                                    </span>
                                 </motion.div>
-                            </motion.button>
 
-                            <AnimatePresence>
-                                {dropdownOpen && (
-                                    <motion.div
-                                        initial={{ opacity: 0, y: 8, scale: 0.95 }}
-                                        animate={{ opacity: 1, y: 0, scale: 1 }}
-                                        exit={{ opacity: 0, y: 8, scale: 0.95 }}
-                                        transition={{ duration: 0.2 }}
-                                        className="absolute right-0 top-12 w-56 bg-[#0D1526]/95 backdrop-blur-xl border border-cb-border/50 rounded-2xl shadow-2xl overflow-hidden"
+                                {/* Notification Bell */}
+                                <div className="relative">
+                                    <motion.button
+                                        animate={bellShake ? { rotate: [0, -18, 18, -12, 12, -6, 6, 0] } : {}}
+                                        transition={{ duration: 0.5 }}
+                                        whileHover={{ scale: 1.1, backgroundColor: "rgba(255,255,255,0.1)" }}
+                                        whileTap={{ scale: 0.9 }}
+                                        onClick={() => {
+                                            setNotifOpen((v) => !v);
+                                            setDropdownOpen(false);
+                                            setBellShake(true);
+                                            setTimeout(() => setBellShake(false), 600);
+                                        }}
+                                        className="relative w-10 h-10 flex items-center justify-center rounded-full transition-colors text-cb-muted hover:text-white"
                                     >
-                                        {/* User info */}
-                                        <div className="p-3 border-b border-cb-border/30 flex items-center gap-3">
-                                            <div className="w-8 h-8 rounded-full bg-gradient-to-br from-cb-primary to-[#38BDF8] flex items-center justify-center text-[#050A14] font-bebas text-sm">{avatarLetter}</div>
-                                            <div>
-                                                <p className="font-dm-sans text-xs text-white font-bold truncate max-w-[120px]">{displayName || "Guest"}</p>
-                                                <p className="font-dm-sans text-[10px] text-cb-muted truncate max-w-[120px]">{email}</p>
+                                        <Bell size={14} />
+                                        {/* Unread badge with pulse */}
+                                        <motion.span
+                                            animate={{ scale: [1, 1.2, 1] }}
+                                            transition={{ duration: 2, repeat: Infinity }}
+                                            className="absolute -top-0.5 -right-0.5 w-4 h-4 rounded-full bg-cb-danger text-white text-[8px] font-bold flex items-center justify-center font-dm-sans shadow-[0_0_6px_rgba(255,59,59,0.6)]"
+                                        >
+                                            2
+                                        </motion.span>
+                                    </motion.button>
+
+                                    <AnimatePresence>
+                                        {notifOpen && (
+                                            <motion.div
+                                                initial={{ opacity: 0, y: 8, scale: 0.95 }}
+                                                animate={{ opacity: 1, y: 0, scale: 1 }}
+                                                exit={{ opacity: 0, y: 8, scale: 0.95 }}
+                                                transition={{ duration: 0.2 }}
+                                                className="absolute right-0 top-12 w-80 bg-[#0D1526]/95 backdrop-blur-xl border border-cb-border/50 rounded-2xl shadow-2xl overflow-hidden"
+                                            >
+                                                <div className="px-4 py-3 border-b border-cb-border/30 flex items-center justify-between">
+                                                    <p className="font-dm-sans text-xs text-cb-muted uppercase tracking-widest font-bold">Notifications</p>
+                                                    <span className="font-dm-sans text-[10px] text-cb-primary bg-cb-primary/10 border border-cb-primary/20 rounded-full px-2 py-0.5">2 new</span>
+                                                </div>
+                                                {notifications.map((n) => (
+                                                    <motion.div
+                                                        key={n.id}
+                                                        initial={{ opacity: 0, x: -10 }}
+                                                        animate={{ opacity: 1, x: 0 }}
+                                                        className={`p-3 border-b border-cb-border/20 last:border-0 flex gap-3 hover:bg-white/5 transition-colors cursor-pointer ${n.unread ? "bg-cb-primary/5" : ""}`}
+                                                    >
+                                                        <div className={`w-1.5 h-1.5 rounded-full mt-1.5 flex-shrink-0 ${n.unread ? "bg-cb-primary animate-pulse" : "bg-transparent"}`} />
+                                                        <div>
+                                                            <p className="font-dm-sans text-xs text-white leading-snug">{n.text}</p>
+                                                            <p className="font-dm-sans text-[10px] text-cb-muted mt-0.5">{n.time}</p>
+                                                        </div>
+                                                    </motion.div>
+                                                ))}
+                                            </motion.div>
+                                        )}
+                                    </AnimatePresence>
+                                </div>
+
+                                {/* User Avatar + Dropdown */}
+                                <div className="relative">
+                                    <motion.button
+                                        whileHover={{ scale: 1.05 }}
+                                        whileTap={{ scale: 0.95 }}
+                                        onClick={() => {
+                                            setDropdownOpen((v) => !v);
+                                            setNotifOpen(false);
+                                        }}
+                                        className="flex items-center gap-2"
+                                    >
+                                        {/* Glowing gradient avatar */}
+                                        <div className="relative">
+                                            <motion.div
+                                                animate={{ opacity: dropdownOpen ? 1 : 0 }}
+                                                className="absolute -inset-1 bg-cb-primary/30 rounded-full blur-md"
+                                            />
+                                            <div className="relative w-8 h-8 rounded-full bg-gradient-to-br from-cb-primary to-[#38BDF8] flex items-center justify-center text-[#050A14] font-bebas text-sm shadow-[0_0_12px_rgba(0,229,255,0.4)] border border-cb-primary/30">
+                                                {avatarLetter}
                                             </div>
                                         </div>
-                                        {[
-                                            { icon: Trophy, label: "Event Arena", href: "/events" },
-                                            { icon: User, label: "My Profile", href: "/profile" },
-                                            { icon: Trophy, label: "My Bids & Wins", href: "/profile?tab=bids" },
-                                            { icon: Clock, label: "Watchlist", href: "/profile?tab=watchlist" },
-                                            { icon: LayoutDashboard, label: "Organizer Portal", href: "/organizer/dashboard" },
-                                        ].map(({ icon: Icon, label, href }) => (
-                                            <Link key={label} href={href} onClick={closeAll}
-                                                className="flex items-center gap-2.5 px-3 py-2.5 text-cb-muted hover:text-white hover:bg-white/5 transition-colors group"
+                                        <motion.div animate={{ rotate: dropdownOpen ? 180 : 0 }} transition={{ duration: 0.2 }}>
+                                            <ChevronDown size={13} className="text-neutral-400" />
+                                        </motion.div>
+                                    </motion.button>
+
+                                    <AnimatePresence>
+                                        {dropdownOpen && (
+                                            <motion.div
+                                                initial={{ opacity: 0, y: 8, scale: 0.95 }}
+                                                animate={{ opacity: 1, y: 0, scale: 1 }}
+                                                exit={{ opacity: 0, y: 8, scale: 0.95 }}
+                                                transition={{ duration: 0.2 }}
+                                                className="absolute right-0 top-12 w-56 bg-[#0D1526]/95 backdrop-blur-xl border border-cb-border/50 rounded-2xl shadow-2xl overflow-hidden"
                                             >
-                                                <Icon size={12} className="group-hover:text-cb-primary transition-colors" />
-                                                <span className="font-dm-sans text-xs">{label}</span>
-                                            </Link>
-                                        ))}
-                                        <div className="border-t border-cb-border/30">
-                                            <button
-                                                onClick={handleSignOut}
-                                                className="w-full flex items-center gap-2.5 px-3 py-2.5 text-cb-danger hover:bg-cb-danger/10 transition-colors"
-                                            >
-                                                <LogOut size={12} />
-                                                <span className="font-dm-sans text-xs">Sign Out</span>
-                                            </button>
-                                        </div>
-                                    </motion.div>
-                                )}
-                            </AnimatePresence>
-                        </div>
+                                                {/* User info */}
+                                                <div className="p-3 border-b border-cb-border/30 flex items-center gap-3">
+                                                    <div className="w-8 h-8 rounded-full bg-gradient-to-br from-cb-primary to-[#38BDF8] flex items-center justify-center text-[#050A14] font-bebas text-sm">{avatarLetter}</div>
+                                                    <div>
+                                                        <p className="font-dm-sans text-xs text-white font-bold truncate max-w-[120px]">{displayName}</p>
+                                                        <p className="font-dm-sans text-[10px] text-cb-muted truncate max-w-[120px]">{email}</p>
+                                                    </div>
+                                                </div>
+                                                {[
+                                                    { icon: Trophy, label: "Event Arena", href: "/events" },
+                                                    { icon: User, label: "My Profile", href: "/profile" },
+                                                    { icon: Trophy, label: "My Bids & Wins", href: "/profile?tab=bids" },
+                                                    { icon: Clock, label: "Watchlist", href: "/profile?tab=watchlist" },
+                                                    { icon: LayoutDashboard, label: "Organizer Portal", href: "/organizer/dashboard" },
+                                                ].map(({ icon: Icon, label, href }) => (
+                                                    <Link key={label} href={href} onClick={closeAll}
+                                                        className="flex items-center gap-2.5 px-3 py-2.5 text-cb-muted hover:text-white hover:bg-white/5 transition-colors group"
+                                                    >
+                                                        <Icon size={12} className="group-hover:text-cb-primary transition-colors" />
+                                                        <span className="font-dm-sans text-xs">{label}</span>
+                                                    </Link>
+                                                ))}
+                                                <div className="border-t border-cb-border/30">
+                                                    <button
+                                                        onClick={handleSignOut}
+                                                        className="w-full flex items-center gap-2.5 px-3 py-2.5 text-cb-danger hover:bg-cb-danger/10 transition-colors"
+                                                    >
+                                                        <LogOut size={12} />
+                                                        <span className="font-dm-sans text-xs">Sign Out</span>
+                                                    </button>
+                                                </div>
+                                            </motion.div>
+                                        )}
+                                    </AnimatePresence>
+                                </div>
+                            </>
+                        ) : (
+                            <Link 
+                                href="/login" 
+                                className="bg-cb-primary/10 border border-cb-primary text-cb-primary hover:bg-cb-primary hover:text-cb-core px-6 py-2 rounded-full font-bold uppercase tracking-wider text-xs transition-colors"
+                            >
+                                Login / Register
+                            </Link>
+                        )}
                     </motion.div>
                 </div>
             </div>

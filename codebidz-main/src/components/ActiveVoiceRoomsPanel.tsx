@@ -5,6 +5,7 @@ import { useState, useCallback } from "react";
 import { Copy, Check, Users, Lock, Globe, Phone, X } from "lucide-react";
 import { VoiceRoom, joinVoiceRoom, leaveVoiceRoom } from "@/lib/voice";
 import { auth } from "@/lib/firebase";
+import { useUserStore } from "@/lib/store";
 import toast from "react-hot-toast";
 
 interface ActiveVoiceRoomsPanelProps {
@@ -15,6 +16,7 @@ interface ActiveVoiceRoomsPanelProps {
 export function ActiveVoiceRoomsPanel({ rooms, onClose }: ActiveVoiceRoomsPanelProps) {
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [joiningRoomId, setJoiningRoomId] = useState<string | null>(null);
+  const { setActiveVoiceRoom } = useUserStore();
   const currentUserId = auth.currentUser?.uid;
 
   const copyToClipboard = useCallback((text: string, roomId: string) => {
@@ -31,8 +33,8 @@ export function ActiveVoiceRoomsPanel({ rooms, onClose }: ActiveVoiceRoomsPanelP
     try {
       // Check if already in room
       if (room.participantIds.includes(currentUserId)) {
-        // Open Jitsi room directly
-        window.open(`https://meet.jit.si/${room.roomName}`, "_blank");
+        // Open Jitsi room directly internally
+        setActiveVoiceRoom(room.roomName);
         toast.success("Opening voice room...");
         return;
       }
@@ -44,8 +46,8 @@ export function ActiveVoiceRoomsPanel({ rooms, onClose }: ActiveVoiceRoomsPanelP
         userHandle: auth.currentUser.displayName || "Anonymous",
       });
 
-      // Open Jitsi room
-      window.open(`https://meet.jit.si/${room.roomName}`, "_blank");
+      // Open internal Jitsi room
+      setActiveVoiceRoom(room.roomName);
       toast.success("Joined room! Opening voice chat...");
     } catch (error: any) {
       console.error("Error joining room:", error);

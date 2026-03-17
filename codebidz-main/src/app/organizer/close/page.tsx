@@ -1,30 +1,67 @@
 "use client";
 
 import { motion, AnimatePresence } from "framer-motion";
-import { useState } from "react";
-import { XCircle, AlertTriangle, CheckCircle2, Loader2 } from "lucide-react";
+import { useState, useEffect } from "react";
+import { XCircle, AlertTriangle, CheckCircle2, Loader2, Image as ImageIcon } from "lucide-react";
 import toast from "react-hot-toast";
+import { collection, query, where, onSnapshot, doc, updateDoc } from "firebase/firestore";
+import { db } from "@/lib/firebase";
+import { useUserStore } from "@/lib/store";
 
-const MY_AUCTIONS = [
-    { id: "auction-1", title: "Rolex Daytona 2024 Edition", topBid: 5000, bids: 29, image: "https://images.stockx.com/images/Rolex-Daytona-116500LN-White-Dial-Product.jpg" },
-    { id: "auction-2", title: "Air Jordan 1 OG Chicago", topBid: 2600, bids: 18, image: "https://images.stockx.com/images/Air-Jordan-1-Retro-High-OG-Chicago-2015-Product.jpg" },
-    { id: "auction-3", title: "Gibson Les Paul 1959", topBid: 12500, bids: 12, image: "https://images.stockx.com/images/Gibson-Les-Paul-Standard-Sunburst.jpg" },
-];
+interface Auction {
+    id: string;
+    title: string;
+    currentBid: number;
+    bidsCount: number;
+    image?: string;
+}
 
 export default function OrganizerCloseAuctions() {
-    const [auctions, setAuctions] = useState(MY_AUCTIONS);
+    const { uid } = useUserStore();
+    const [auctions, setAuctions] = useState<Auction[]>([]);
     const [closing, setClosing] = useState<string | null>(null);
     const [confirm, setConfirm] = useState<string | null>(null);
+
+    useEffect(() => {
+        if (!uid) return;
+
+        const q = query(
+            collection(db, "auctions"),
+            where("createdBy", "==", uid)
+        );
+
+        const unsub = onSnapshot(q, (snap) => {
+            const data: Auction[] = snap.docs
+                .map(doc => {
+                    const docData = doc.data();
+                    return {
+                        id: doc.id,
+                        title: docData.title || "Untitled",
+                        currentBid: docData.currentBid || docData.startingBid || 0,
+                        bidsCount: docData.bidsCount || 0,
+                        image: docData.imageUrl || null,
+                        status: docData.status
+                    };
+                })
+                .filter(item => item.status !== "ENDED");
+            setAuctions(data);
+        });
+
+        return () => unsub();
+    }, [uid]);
 
     const handleClose = async (id: string) => {
         setConfirm(null);
         setClosing(id);
 
         try {
-            await new Promise(resolve => setTimeout(resolve, 1500));
-            setAuctions(auctions.filter(a => a.id !== id));
+            const auctionRef = doc(db, "auctions", id);
+            await updateDoc(auctionRef, {
+                status: "ENDED"
+            });
             toast.success("Auction ended successfully!");
         } catch (error) {
+            console.error(error);
             toast.error("Failed to close auction");
         } finally {
             setClosing(null);
@@ -49,17 +86,21 @@ export default function OrganizerCloseAuctions() {
                                 key={auction.id}
                                 initial={{ opacity: 0, y: 20 }}
                                 animate={{ opacity: 1, y: 0 }}
-                                exit={{ opacity: 0, y: -20 }}
+                                exit={{ opacity: 0, scale: 0.95 }}
                                 className="bg-cb-surface/30 border border-cb-border/30 rounded-2xl p-6 hover:border-cb-primary/30 transition-all"
                             >
-                                <div className="flex items-start justify-between mb-4">
-                                    <div>
-                                        <h3 className="font-dm-sans font-bold text-white text-lg">{auction.title}</h3>
-                                        <p className="text-cb-muted text-sm mt-1">{auction.bids} bids • Top: ₢{auction.topBid.toLocaleString()}</p>
+                                <div className="flex items-start justify-between mb-4 gap-4">
+                                    <div className="flex-1">
+                                        <h3 className="font-dm-sans font-bold text-white text-lg leading-tight mb-2">{auction.title}</h3>
+                                        <p className="text-cb-muted text-sm">{auction.bidsCount} bids • Top: <span className="text-cb-primary font-bold">₢{auction.currentBid.toLocaleString()}</span></p>
                                     </div>
-                                    <div className="text-right">
-                                        <div className="w-16 h-16 rounded-lg overflow-hidden flex-shrink-0 bg-cb-core/30 border border-cb-border/20">
-                                            <img src={auction.image} alt={auction.title} className="w-full h-full object-cover" />
+                                    <div className="flex-shrink-0">
+                                        <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-lg overflow-hidden bg-white/5 border border-white/10 flex items-center justify-center">
+                                            {auction.image ? (
+                                                <img src={auction.image} alt={auction.title} className="w-full h-full object-cover" />
+                                            ) : (
+                                                <ImageIcon size={24} className="text-cb-muted/50" />
+                                            )}
                                         </div>
                                     </div>
                                 </div>
@@ -69,13 +110,13 @@ export default function OrganizerCloseAuctions() {
                                     <motion.div
                                         initial={{ opacity: 0, scale: 0.95 }}
                                         animate={{ opacity: 1, scale: 1 }}
-                                        className="mt-4 p-4 bg-cb-danger/10 border border-cb-danger/30 rounded-lg"
+                                        className="mt-4 p-4 bg-cb-danger/10 border border-cb-danger/30 rounded-xl"
                                     >
                                         <div className="flex items-start gap-3 mb-4">
                                             <AlertTriangle size={20} className="text-cb-danger flex-shrink-0 mt-0.5" />
                                             <div>
                                                 <p className="font-bold text-white">Are you sure?</p>
-                                                <p className="text-cb-muted text-sm mt-1">This will end the auction and declare the winner. This action cannot be undone.</p>
+                                                <p className="text-cb-muted text-sm mt-1">This will end the auction and permanently seal the final bid. This action cannot be undone.</p>
                                             </div>
                                         </div>
 
@@ -97,7 +138,7 @@ export default function OrganizerCloseAuctions() {
                                                 whileHover={{ scale: 1.02 }}
                                                 whileTap={{ scale: 0.98 }}
                                                 onClick={() => setConfirm(null)}
-                                                className="flex-1 bg-cb-surface/30 border border-cb-border/30 text-white font-bold py-2 rounded-lg hover:border-cb-border/60 transition-all"
+                                                className="flex-1 bg-cb-surface/30 border border-cb-border/30 text-white font-bold py-2 rounded-lg hover:bg-white/10 transition-all"
                                             >
                                                 Cancel
                                             </motion.button>
@@ -108,7 +149,7 @@ export default function OrganizerCloseAuctions() {
                                         whileHover={{ scale: 1.02 }}
                                         whileTap={{ scale: 0.98 }}
                                         onClick={() => setConfirm(auction.id)}
-                                        className="w-full bg-cb-danger/20 border border-cb-danger/30 text-cb-danger font-bold py-2 rounded-lg hover:bg-cb-danger/30 transition-all flex items-center justify-center gap-2 mt-4"
+                                        className="w-full bg-cb-danger/10 border border-cb-danger/30 text-cb-danger font-bold py-2.5 rounded-xl hover:bg-cb-danger/20 transition-all flex items-center justify-center gap-2 mt-4"
                                     >
                                         <XCircle size={16} /> Close Auction
                                     </motion.button>
@@ -120,10 +161,10 @@ export default function OrganizerCloseAuctions() {
                     <motion.div
                         initial={{ opacity: 0 }}
                         animate={{ opacity: 1 }}
-                        className="text-center py-12"
+                        className="text-center py-20 bg-cb-surface/10 border border-cb-border/20 rounded-2xl"
                     >
-                        <CheckCircle2 size={48} className="mx-auto mb-4 text-green-400" />
-                        <p className="text-cb-muted text-lg">No active auctions to close</p>
+                        <CheckCircle2 size={48} className="mx-auto mb-4 text-green-400 opacity-60" />
+                        <p className="text-cb-muted text-lg font-dm-sans">No active auctions to close</p>
                     </motion.div>
                 )}
             </AnimatePresence>

@@ -1,30 +1,111 @@
 "use client";
 
 import { motion } from "framer-motion";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Coins, TrendingUp, AlertCircle, CheckCircle2, Loader2 } from "lucide-react";
 import toast from "react-hot-toast";
+import { collection, query, where, onSnapshot, orderBy, doc, getDoc } from "firebase/firestore";
+import { db } from "@/lib/firebase";
+import { useUserStore } from "@/lib/store";
 
-const MOCK_EARNINGS = [
-    { id: "e1", auctionTitle: "Rolex Daytona 2024", amount: 1200, date: "Today", status: "completed" },
-    { id: "e2", auctionTitle: "Air Jordan 1 OG", amount: 800, date: "Yesterday", status: "completed" },
-    { id: "e3", auctionTitle: "Gibson Les Paul", amount: 2500, date: "2 days ago", status: "pending" },
-];
+interface Earning {
+    id: string;
+    auctionTitle: string;
+    amount: number;
+    date: string;
+    status: "completed" | "pending";
+    timestamp: number;
+}
 
 export default function OrganizerCredits() {
-    const [earnings] = useState(MOCK_EARNINGS);
+    const { uid } = useUserStore();
+    const [earnings, setEarnings] = useState<Earning[]>([]);
     const [isWithdrawing, setIsWithdrawing] = useState(false);
+    const [loading, setLoading] = useState(true);
+
+    const [stripeConnected, setStripeConnected] = useState(false);
+
+    useEffect(() => {
+        if (!uid) return;
+
+        // Check if user has Stripe connected
+        const checkStripe = async () => {
+            const docRef = doc(db, "users", uid);
+            const docSnap = await getDoc(docRef);
+            if (docSnap.exists() && docSnap.data().stripeAccountId) {
+                setStripeConnected(true);
+            }
+        };
+        checkStripe();
+
+        const q = query(
+            collection(db, "auctions"),
+            where("createdBy", "==", uid)
+        );
+
+        const unsub = onSnapshot(q, (snap) => {
+            const data: Earning[] = snap.docs.map(doc => {
+                const docData = doc.data();
+                return {
+                    id: doc.id,
+                    auctionTitle: docData.title,
+                    amount: docData.currentBid || docData.startingBid || 0,
+                    status: (docData.status === "ENDED" ? "completed" : "pending") as "completed" | "pending",
+                    date: docData.createdAt ? new Date(docData.createdAt.toMillis()).toLocaleDateString() : "Just now",
+                    timestamp: docData.createdAt?.toMillis() || Date.now()
+                };
+            }).sort((a, b) => b.timestamp - a.timestamp);
+            
+            const meaningfulEarnings = data.filter(d => d.amount > 0 && d.status !== "pending"); 
+            setEarnings(data);
+            setLoading(false);
+        });
+
+        return () => unsub();
+    }, [uid]);
 
     const totalEarnings = earnings.reduce((sum, e) => sum + e.amount, 0);
     const completedEarnings = earnings
         .filter(e => e.status === "completed")
         .reduce((sum, e) => sum + e.amount, 0);
 
+    const handleConnectStripe = async () => {
+        setIsWithdrawing(true);
+        try {
+            const res = await fetch("/api/create-connect-account", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ uid })
+            });
+            const data = await res.json();
+            if (data.url) {
+                window.location.href = data.url;
+            } else {
+                toast.error(data.error || "Failed to create Connect account");
+            }
+        } catch (error) {
+            console.error(error);
+            toast.error("An error occurred connecting to Stripe");
+        } finally {
+            setIsWithdrawing(false);
+        }
+    };
+
     const handleWithdraw = async () => {
         setIsWithdrawing(true);
         try {
-            await new Promise(resolve => setTimeout(resolve, 2000));
-            toast.success("Withdrawal initiated! Credits transferred to your account.");
+            const res = await fetch("/api/create-payout", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ uid, creditsToWithdraw: completedEarnings })
+            });
+            const data = await res.json();
+            if (data.success) {
+                toast.success("Withdrawal initiated! Credits are transferring to your bank.");
+                // User balance in DB is decremented, which they can see on refresh/sync.
+            } else {
+                toast.error(data.error || "Failed to process withdrawal");
+            }
         } catch (error) {
             toast.error("Failed to process withdrawal");
         } finally {
@@ -84,20 +165,36 @@ export default function OrganizerCredits() {
                 </motion.div>
             </div>
 
-            {/* Withdraw Button */}
-            <motion.button
-                whileHover={{ scale: 1.02 }}
-                whileTap={{ scale: 0.98 }}
-                onClick={handleWithdraw}
-                disabled={isWithdrawing || completedEarnings === 0}
-                className="w-full bg-cb-primary text-cb-core font-bold py-4 rounded-lg hover:bg-cb-primary/90 disabled:opacity-50 transition-all flex items-center justify-center gap-2"
-            >
-                {isWithdrawing ? (
-                    <><Loader2 size={20} className="animate-spin" /> Processing...</>
-                ) : (
-                    <><Coins size={20} /> Withdraw ₢{completedEarnings.toLocaleString()}</>
-                )}
-            </motion.button>
+            {/* Connect / Withdraw Button */}
+            {!stripeConnected ? (
+                <motion.button
+                    whileHover={{ scale: 1.02 }}
+                    whileTap={{ scale: 0.98 }}
+                    onClick={handleConnectStripe}
+                    disabled={isWithdrawing}
+                    className="w-full bg-[#635BFF] text-white font-bold py-4 rounded-lg hover:bg-[#635BFF]/90 disabled:opacity-50 transition-all flex items-center justify-center gap-2"
+                >
+                    {isWithdrawing ? (
+                        <><Loader2 size={20} className="animate-spin" /> Preparing...</>
+                    ) : (
+                        <>Connect Stripe to Withdraw Earnings</>
+                    )}
+                </motion.button>
+            ) : (
+                <motion.button
+                    whileHover={{ scale: 1.02 }}
+                    whileTap={{ scale: 0.98 }}
+                    onClick={handleWithdraw}
+                    disabled={isWithdrawing || completedEarnings === 0}
+                    className="w-full bg-cb-primary text-cb-core font-bold py-4 rounded-lg hover:bg-cb-primary/90 disabled:opacity-50 transition-all flex items-center justify-center gap-2"
+                >
+                    {isWithdrawing ? (
+                        <><Loader2 size={20} className="animate-spin" /> Processing...</>
+                    ) : (
+                        <><Coins size={20} /> Withdraw ₢{completedEarnings.toLocaleString()}</>
+                    )}
+                </motion.button>
+            )}
 
             {/* Earnings History */}
             <div className="bg-cb-surface/30 border border-cb-border/30 rounded-2xl p-6">

@@ -5,7 +5,7 @@ import { collection, query, where, onSnapshot, deleteDoc, doc, setDoc, Timestamp
 import { db, auth } from "@/lib/firebase";
 import { motion } from "framer-motion";
 import Link from "next/link";
-import { ArrowLeft, Plus, Edit2, Trash2, Calendar, Users, MapPin } from "lucide-react";
+import { ArrowLeft, Plus, Edit2, Trash2, Calendar, Users, MapPin, PackagePlus } from "lucide-react";
 
 interface Event {
   id: string;
@@ -23,7 +23,10 @@ interface Event {
   createdAt: any;
 }
 
+import { useRouter } from "next/navigation";
+
 export default function OrganizerEventsPage() {
+  const router = useRouter();
   const [events, setEvents] = useState<Event[]>([]);
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
@@ -311,6 +314,13 @@ export default function OrganizerEventsPage() {
 
                   {/* Actions */}
                   <div className="flex gap-2">
+                    <button
+                      onClick={() => router.push(`/organizer/events/${event.id}`)}
+                      className="p-2 bg-purple-500/20 text-purple-400 hover:bg-purple-500/30 rounded-lg transition-all"
+                      title="Manage items"
+                    >
+                      <PackagePlus size={18} />
+                    </button>
                     <button
                       onClick={() => handleEditEvent(event)}
                       className="p-2 bg-blue-500/20 text-blue-400 hover:bg-blue-500/30 rounded-lg transition-all"

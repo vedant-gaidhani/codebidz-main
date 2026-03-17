@@ -25,7 +25,7 @@ export function AuthInitializer({ children }: { children: React.ReactNode }) {
           } else {
             useUserStore.setState({
               uid: user.uid,
-              displayName: user.displayName || user.email || "Agent",
+              displayName: user.displayName || user.email || "",
               email: user.email || "",
               balance: 0,
               role: "bidder",
@@ -34,7 +34,7 @@ export function AuthInitializer({ children }: { children: React.ReactNode }) {
         } catch {
           useUserStore.setState({
             uid: user.uid,
-            displayName: user.displayName || user.email || "Agent",
+            displayName: user.displayName || user.email || "",
             email: user.email || "",
             balance: 0,
             role: "bidder",

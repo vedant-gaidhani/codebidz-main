@@ -73,7 +73,7 @@ export default function CreateAuction() {
                 highestBidder: null,
                 highestBidderId: null,
                 imageUrl,
-                status: "UPCOMING",
+                status: "LIVE",
                 endTime: Timestamp.fromDate(endTime),
                 createdAt: Timestamp.now(),
                 createdBy: auth.currentUser?.uid || "anonymous",

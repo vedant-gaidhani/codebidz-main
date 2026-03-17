@@ -3,6 +3,7 @@
 import { motion, AnimatePresence } from "framer-motion";
 import { useState, useEffect, useRef } from "react";
 import { PhoneCall, X, Copy, Check, Users, Loader2 } from "lucide-react";
+import { useUserStore } from "@/lib/store";
 import { auth } from "@/lib/firebase";
 import { 
   VoiceRoom, 
@@ -22,6 +23,7 @@ interface VoiceChatProps {
 }
 
 export function VoiceChat({ auctionId, auctionTitle }: VoiceChatProps) {
+  const { setActiveVoiceRoom } = useUserStore();
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [showRooms, setShowRooms] = useState(false);
   const [activeRooms, setActiveRooms] = useState<VoiceRoom[]>([]);
@@ -67,6 +69,10 @@ export function VoiceChat({ auctionId, auctionTitle }: VoiceChatProps) {
         userId: auth.currentUser.uid,
         userHandle: auth.currentUser.displayName || "Anonymous",
       });
+
+      // Redirect to the actual voice room interface
+      setActiveVoiceRoom(newRoom.roomName);
+
     } catch (error: any) {
       console.error("Error creating room:", error);
       toast.error("Failed to create voice room");

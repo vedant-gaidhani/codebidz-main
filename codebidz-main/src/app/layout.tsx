@@ -4,6 +4,7 @@ import { Bebas_Neue, DM_Sans, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 import { FloatingNav } from "@/components/FloatingNav";
 import { GlobalOverlays } from "@/components/GlobalOverlays";
+import { FloatingVoiceChat } from "@/components/FloatingVoiceChat";
 import { LenisProvider } from "@/components/LenisProvider";
 import { Toaster } from "react-hot-toast";
 import { AuthInitializer } from "@/components/AuthInitializer";
@@ -48,6 +49,7 @@ export default function RootLayout({
             {children}
             <FloatingNav />
             <GlobalOverlays />
+            <FloatingVoiceChat />
             <Toaster
               position="top-right"
               toastOptions={{

@@ -1,77 +1,21 @@
 "use client";
 
-import { use } from "react";
+import { use, useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import Image from "next/image";
 import Link from "next/link";
-import { ChevronLeft, Users, Flame, Clock, ArrowRight, Trophy, Gavel, ExternalLink } from "lucide-react";
-
-// ─── Rich shared mock data (same as dashboard + homepage) ──────────────────────
-const EVENT_DATA: Record<string, {
-    id: string;
-    title: string;
-    status: string;
-    endTime: string;
-    totalBids: number;
-    topBid: number;
-    organizers: { handle: string; role: "host" | "co-organizer" }[];
-    items: {
-        id: string;
-        title: string;
-        imageUrl: string;
-        category: string;
-        currentBid: number;
-        bidCount: number;
-        ownerOrganizer: string;
-        status: string;
-    }[];
-}> = {
-    "spring-elite-drop": {
-        id: "spring-elite-drop",
-        title: "Spring Elite Drop",
-        status: "LIVE",
-        endTime: "Mar 14, 2026",
-        totalBids: 84,
-        topBid: 12500,
-        organizers: [
-            { handle: "You (agent_k)", role: "host" },
-            { handle: "Vault_HQ", role: "co-organizer" },
-            { handle: "DiamondCo", role: "co-organizer" },
-        ],
-        items: [
-            { id: "rolex-daytona", title: "Rolex Daytona 2024", imageUrl: "/assets/rolex.jpg", category: "Watches", currentBid: 5000, bidCount: 29, ownerOrganizer: "You (agent_k)", status: "LIVE" },
-            { id: "gibson-les-paul", title: "Gibson Les Paul 1959", imageUrl: "/assets/guitar.jpg", category: "Collectibles", currentBid: 12500, bidCount: 12, ownerOrganizer: "You (agent_k)", status: "LIVE" },
-            { id: "air-jordan-1", title: "Air Jordan 1 OG Chicago", imageUrl: "/assets/jordan.jpg", category: "Sneakers", currentBid: 2600, bidCount: 18, ownerOrganizer: "Vault_HQ", status: "LIVE" },
-            { id: "macbook-pro-m3", title: "MacBook Pro M3 Max", imageUrl: "/assets/mac.jpg", category: "Electronics", currentBid: 3200, bidCount: 11, ownerOrganizer: "Vault_HQ", status: "LIVE" },
-            { id: "diamond-ring", title: "2-Carat Diamond Ring", imageUrl: "/assets/ring.jpg", category: "Jewelry", currentBid: 9800, bidCount: 41, ownerOrganizer: "DiamondCo", status: "ENDED" },
-            { id: "eames-lounge", title: "Eames Lounge Chair", imageUrl: "/assets/eames.jpg", category: "Collectibles", currentBid: 4200, bidCount: 8, ownerOrganizer: "DiamondCo", status: "ENDED" },
-        ]
-    },
-    "chrome-collectives": {
-        id: "chrome-collectives",
-        title: "Chrome Collectives Vol. 2",
-        status: "UPCOMING",
-        endTime: "Mar 20, 2026",
-        totalBids: 0,
-        topBid: 0,
-        organizers: [
-            { handle: "You (agent_k)", role: "host" },
-            { handle: "TechResell", role: "co-organizer" },
-        ],
-        items: [
-            { id: "macbook-pro-m3", title: "MacBook Pro M3 Max", imageUrl: "/assets/mac.jpg", category: "Electronics", currentBid: 3200, bidCount: 0, ownerOrganizer: "You (agent_k)", status: "UPCOMING" },
-            { id: "air-jordan-1", title: "Air Jordan 1 OG Chicago", imageUrl: "/assets/jordan.jpg", category: "Sneakers", currentBid: 2600, bidCount: 0, ownerOrganizer: "TechResell", status: "UPCOMING" },
-            { id: "gibson-les-paul", title: "Gibson Les Paul 1959", imageUrl: "/assets/guitar.jpg", category: "Collectibles", currentBid: 12500, bidCount: 0, ownerOrganizer: "TechResell", status: "UPCOMING" },
-        ]
-    }
-};
+import { ChevronLeft, Users, Flame, Clock, ArrowRight, Trophy, Gavel, ExternalLink, Plus } from "lucide-react";
+import { getEventById, subscribeToEventItems, addItemToEvent, AuctionEvent, EventItem } from "@/lib/events";
+import { useUserStore } from "@/lib/store";
+import toast from "react-hot-toast";
 
 // Group items by organizer for the "Collaborative Pool" section
-function groupByOrganizer(items: typeof EVENT_DATA[string]["items"]) {
+function groupByOrganizer(items: EventItem[]) {
     const map: Record<string, typeof items> = {};
     items.forEach(item => {
-        if (!map[item.ownerOrganizer]) map[item.ownerOrganizer] = [];
-        map[item.ownerOrganizer].push(item);
+        const handle = item.createdByHandle || "Unknown";
+        if (!map[handle]) map[handle] = [];
+        map[handle].push(item);
     });
     return Object.entries(map);
 }
@@ -84,7 +28,89 @@ const ORGANIZER_COLORS: Record<number, { text: string; bg: string; border: strin
 
 export default function EventDetailPage({ params }: { params: Promise<{ eventId: string }> }) {
     const { eventId } = use(params);
-    const event = EVENT_DATA[eventId];
+    const { uid, displayName, email, role } = useUserStore();
+    const user = { uid, displayName, email, role };
+    
+    const [event, setEvent] = useState<AuctionEvent | null>(null);
+    const [items, setItems] = useState<EventItem[]>([]);
+    const [loading, setLoading] = useState(true);
+    
+    const [showAddItemModal, setShowAddItemModal] = useState(false);
+    const [formData, setFormData] = useState({
+        title: "",
+        category: "Collectibles",
+        description: "",
+        startingBid: 0,
+        imageUrl: "",
+        durationHours: 24,
+    });
+    const [isSubmitting, setIsSubmitting] = useState(false);
+
+    useEffect(() => {
+        let unsubscribeItems: (() => void) | undefined;
+
+        async function init() {
+            setLoading(true);
+            const fetchedEvent = await getEventById(eventId);
+            setEvent(fetchedEvent);
+            
+            if (fetchedEvent) {
+                unsubscribeItems = subscribeToEventItems(eventId, (newItems) => {
+                    setItems(newItems);
+                });
+            }
+            setLoading(false);
+        }
+
+        init();
+
+        return () => {
+            if (unsubscribeItems) unsubscribeItems();
+        };
+    }, [eventId]);
+
+    const handleAddItem = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!user || user.role !== "organizer") return alert("Only organizers can add items.");
+        
+        setIsSubmitting(true);
+        try {
+            await addItemToEvent({
+                eventId: eventId,
+                auctionId: "", // Automatically generated
+                title: formData.title,
+                category: formData.category,
+                startingBid: Number(formData.startingBid),
+                imageUrl: formData.imageUrl || "https://images.unsplash.com/photo-1542291026-7eec264c27ff?auto=format&fit=crop&q=80&w=2370",
+                description: formData.description,
+                durationHours: Number(formData.durationHours),
+                organizerId: user.uid,
+                organizerHandle: user.displayName || user.email || user.uid,
+            });
+            setShowAddItemModal(false);
+            setFormData({
+                title: "",
+                category: "Collectibles",
+                description: "",
+                startingBid: 0,
+                imageUrl: "",
+                durationHours: 24,
+            });
+        } catch (error) {
+            console.error("Error adding item:", error);
+            alert("Failed to add item. Check console.");
+        } finally {
+            setIsSubmitting(false);
+        }
+    };
+
+    if (loading) {
+        return (
+            <div className="min-h-screen bg-[#060608] flex items-center justify-center">
+                <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-cyan-400"></div>
+            </div>
+        );
+    }
 
     if (!event) {
         return (
@@ -97,9 +123,11 @@ export default function EventDetailPage({ params }: { params: Promise<{ eventId:
         );
     }
 
-    const grouped = groupByOrganizer(event.items);
-    const liveItems = event.items.filter(i => i.status === "LIVE");
-    const endedItems = event.items.filter(i => i.status === "ENDED");
+    const grouped = groupByOrganizer(items);
+    const liveItems = items.filter(i => i.status === "LIVE");
+    const endedItems = items.filter(i => i.status === "ENDED");
+    const totalBids = items.reduce((acc, curr) => acc + (curr.highestBidder ? 1 : 0), 0); // Simplified total bids
+    const topBid = items.reduce((acc, curr) => curr.currentBid > acc ? curr.currentBid : acc, 0);
 
     return (
         <div className="min-h-screen bg-[#060608] text-white pt-24 pb-24 relative overflow-hidden">
@@ -110,9 +138,9 @@ export default function EventDetailPage({ params }: { params: Promise<{ eventId:
             <div className="max-w-7xl mx-auto px-4 sm:px-6 relative z-10">
 
                 {/* Back Link */}
-                <Link href="/organizer/dashboard" className="inline-flex items-center gap-2 text-gray-400 hover:text-white transition-colors mb-8 font-mono text-sm group">
+                <Link href="/organizer/events" className="inline-flex items-center gap-2 text-gray-400 hover:text-white transition-colors mb-8 font-mono text-sm group">
                     <ChevronLeft size={16} className="group-hover:-translate-x-1 transition-transform" />
-                    My Dashboard
+                    Back to Events
                 </Link>
 
                 {/* ── Event Header ── */}
@@ -124,11 +152,13 @@ export default function EventDetailPage({ params }: { params: Promise<{ eventId:
                                     {event.status === "LIVE" && <span className="w-1.5 h-1.5 rounded-full bg-red-400 animate-pulse" />}
                                     {event.status}
                                 </span>
+                                {event.endTime && (
+                                    <span className="text-xs text-gray-500 flex items-center gap-1.5">
+                                        <Clock size={11} /> Ends {event.endTime}
+                                    </span>
+                                )}
                                 <span className="text-xs text-gray-500 flex items-center gap-1.5">
-                                    <Clock size={11} /> Ends {event.endTime}
-                                </span>
-                                <span className="text-xs text-gray-500 flex items-center gap-1.5">
-                                    <Users size={11} /> {event.organizers.length} Organizers
+                                    <Users size={11} /> {grouped.length} Organizers
                                 </span>
                             </div>
                             <h1 className="font-bebas text-5xl sm:text-7xl tracking-widest bg-clip-text text-transparent bg-gradient-to-r from-white via-white to-gray-400 leading-tight">
@@ -141,21 +171,21 @@ export default function EventDetailPage({ params }: { params: Promise<{ eventId:
                             <div className="flex items-center gap-2 bg-white/[0.03] border border-white/10 rounded-xl px-5 py-3">
                                 <Gavel size={16} className="text-cyan-400" />
                                 <div>
-                                    <p className="font-mono font-bold text-white text-lg leading-none">{event.totalBids}</p>
-                                    <p className="text-[9px] text-gray-500 uppercase tracking-widest">Total Bids</p>
+                                    <p className="font-mono font-bold text-white text-lg leading-none">{totalBids}</p>
+                                    <p className="text-[9px] text-gray-500 uppercase tracking-widest">Est. Bids</p>
                                 </div>
                             </div>
                             <div className="flex items-center gap-2 bg-cyan-500/10 border border-cyan-500/20 rounded-xl px-5 py-3">
                                 <Trophy size={16} className="text-cyan-400" />
                                 <div>
-                                    <p className="font-mono font-bold text-cyan-400 text-lg leading-none">{event.topBid > 0 ? `${event.topBid.toLocaleString()} C` : "—"}</p>
+                                    <p className="font-mono font-bold text-cyan-400 text-lg leading-none">{topBid > 0 ? `${topBid.toLocaleString()} C` : "—"}</p>
                                     <p className="text-[9px] text-gray-500 uppercase tracking-widest">Top Bid</p>
                                 </div>
                             </div>
                             <div className="flex items-center gap-2 bg-white/[0.03] border border-white/10 rounded-xl px-5 py-3">
                                 <Flame size={16} className="text-red-400" />
                                 <div>
-                                    <p className="font-mono font-bold text-white text-lg leading-none">{event.items.length}</p>
+                                    <p className="font-mono font-bold text-white text-lg leading-none">{items.length}</p>
                                     <p className="text-[9px] text-gray-500 uppercase tracking-widest">Items Pooled</p>
                                 </div>
                             </div>
@@ -172,34 +202,63 @@ export default function EventDetailPage({ params }: { params: Promise<{ eventId:
                 >
                     <p className="text-[10px] text-gray-500 uppercase tracking-widest font-bold mb-4">Auction Syndicate</p>
                     <div className="flex flex-wrap gap-3">
-                        {event.organizers.map((org, idx) => {
-                            const c = ORGANIZER_COLORS[idx] || ORGANIZER_COLORS[0];
+                        {grouped.map(([orgHandle, orgItems], idx) => {
+                            const c = ORGANIZER_COLORS[idx % 3];
                             return (
-                                <div key={org.handle} className={`flex items-center gap-2.5 ${c.bg} border ${c.border} rounded-full px-4 py-2`}>
+                                <div key={orgHandle} className={`flex items-center gap-2.5 ${c.bg} border ${c.border} rounded-full px-4 py-2`}>
                                     <div className={`w-6 h-6 rounded-full ${c.bg} border ${c.border} flex items-center justify-center text-[10px] font-bold ${c.text}`}>
-                                        {org.handle.charAt(0).toUpperCase()}
+                                        {orgHandle.charAt(0).toUpperCase()}
                                     </div>
                                     <div>
-                                        <p className={`text-sm font-bold ${c.text}`}>{org.handle}</p>
-                                        <p className="text-[9px] text-gray-500 uppercase tracking-widest">{org.role}</p>
+                                        <p className={`text-sm font-bold ${c.text}`}>{orgHandle}</p>
+                                        <p className="text-[9px] text-gray-500 uppercase tracking-widest">{orgItems.length} items</p>
                                     </div>
                                 </div>
                             );
                         })}
+                        {grouped.length === 0 && (
+                            <p className="text-sm text-gray-500">No organizers have added items yet.</p>
+                        )}
                     </div>
                 </motion.div>
 
                 {/* ── The Killer Feature: Items Grouped by Organizer ── */}
                 <div className="mb-10">
-                    <h2 className="font-bebas text-3xl tracking-widest text-white mb-6 flex items-center gap-4">
-                        COLLABORATIVE ITEM POOL
-                        <span className="h-px bg-white/10 flex-1"></span>
-                        <span className="text-sm text-gray-500 font-dm-sans font-normal normal-case tracking-normal">{event.items.length} items from {event.organizers.length} organizers</span>
-                    </h2>
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+                        <h2 className="font-bebas text-3xl tracking-widest text-white flex items-center gap-4">
+                            COLLABORATIVE ITEM POOL
+                            <span className="hidden sm:inline-block w-24 h-px bg-white/10 max-w-[100px]"></span>
+                        </h2>
+                        
+                        <button
+                            onClick={() => setShowAddItemModal(true)}
+                            className="flex items-center justify-center gap-2 bg-gradient-to-r from-purple-500 to-cyan-500 hover:from-purple-400 hover:to-cyan-400 text-white px-6 py-2.5 rounded-xl font-bold transition-all hover:scale-[1.02] shadow-lg shadow-purple-500/20"
+                        >
+                            <Plus size={18} />
+                            Add Item to Pool
+                        </button>
+                    </div>
 
                     <div className="flex flex-col gap-8">
-                        {grouped.map(([organizer, items], groupIdx) => {
-                            const c = ORGANIZER_COLORS[groupIdx] || ORGANIZER_COLORS[0];
+                        {grouped.length === 0 ? (
+                             <motion.div
+                             initial={{ opacity: 0 }}
+                             animate={{ opacity: 1 }}
+                             className="bg-gradient-to-br from-slate-800/50 to-slate-900/50 rounded-2xl border border-dashed border-slate-700 p-12 text-center"
+                           >
+                             <p className="text-gray-400 text-xl mb-4">No items have been added to this event yet.</p>
+                             <p className="text-sm text-gray-500 mb-6">Be the first organizer to pool an item into {event.title}.</p>
+                             <button
+                               onClick={() => setShowAddItemModal(true)}
+                               className="flex items-center gap-2 bg-cb-primary text-slate-900 hover:bg-cb-primary/90 px-6 py-2 rounded-lg font-semibold transition-all mx-auto"
+                             >
+                               <Plus size={20} />
+                               Add First Item
+                             </button>
+                           </motion.div>
+                        ) : grouped.map(([organizer, orgItems], groupIdx) => {
+                            const c = ORGANIZER_COLORS[groupIdx % 3];
+                            const isMe = user?.displayName === organizer || user?.email === organizer || user?.uid === organizer;
                             return (
                                 <motion.div
                                     key={organizer}
@@ -213,15 +272,15 @@ export default function EventDetailPage({ params }: { params: Promise<{ eventId:
                                             {organizer.charAt(0).toUpperCase()}
                                         </div>
                                         <p className={`font-bold uppercase tracking-widest text-sm ${c.text}`}>{organizer}</p>
-                                        <span className="text-[10px] text-gray-600">{items.length} item{items.length !== 1 ? 's' : ''}</span>
+                                        <span className="text-[10px] text-gray-600">{orgItems.length} item{orgItems.length !== 1 ? 's' : ''}</span>
                                         <span className={`ml-auto text-[9px] ${c.bg} ${c.border} border ${c.text} px-2 py-0.5 rounded-full uppercase tracking-widest font-bold`}>
-                                            {organizer.startsWith("You") ? "Host" : "Co-Organizer"}
+                                            {isMe ? "Host" : "Co-Organizer"}
                                         </span>
                                     </div>
 
                                     {/* Item cards */}
                                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                                        {items.map((item, itemIdx) => (
+                                        {orgItems.map((item, itemIdx) => (
                                             <motion.div
                                                 key={item.id}
                                                 initial={{ opacity: 0, scale: 0.95 }}
@@ -231,11 +290,10 @@ export default function EventDetailPage({ params }: { params: Promise<{ eventId:
                                             >
                                                 {/* Image */}
                                                 <div className="relative h-40 overflow-hidden">
-                                                    <Image
-                                                        src={item.imageUrl}
+                                                    <img
+                                                        src={item.imageUrl || "https://images.unsplash.com/photo-1542291026-7eec264c27ff?auto=format&fit=crop&q=80&w=2370"}
                                                         alt={item.title}
-                                                        fill
-                                                        className="object-cover group-hover:scale-105 transition-transform duration-500"
+                                                        className="object-cover group-hover:scale-105 transition-transform duration-500 w-full h-full absolute inset-0"
                                                     />
                                                     <div className="absolute inset-0 bg-gradient-to-t from-[#060608] via-transparent to-transparent" />
 
@@ -250,7 +308,7 @@ export default function EventDetailPage({ params }: { params: Promise<{ eventId:
                                                     {/* Organizer tag */}
                                                     <div className="absolute top-3 right-3">
                                                         <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-widest ${c.bg} ${c.border} border ${c.text} backdrop-blur-sm`}>
-                                                            {organizer.startsWith("You") ? "Mine" : organizer}
+                                                            {isMe ? "Mine" : organizer}
                                                         </span>
                                                     </div>
                                                 </div>
@@ -265,8 +323,12 @@ export default function EventDetailPage({ params }: { params: Promise<{ eventId:
                                                             <p className={`font-mono font-bold text-base ${c.text}`}>{item.currentBid.toLocaleString()} C</p>
                                                         </div>
                                                         <div className="text-right">
-                                                            <p className="text-[9px] text-gray-500 uppercase tracking-widest">Bids</p>
-                                                            <p className="font-mono font-bold text-base text-white">{item.bidCount}</p>
+                                                            {item.highestBidder ? (
+                                                              <p className="text-[9px] text-green-400 uppercase tracking-widest">{item.highestBidder}</p>
+                                                            ) : (
+                                                              <p className="text-[9px] text-gray-500 uppercase tracking-widest">Bids</p>
+                                                            )}
+                                                            <p className="font-mono font-bold text-base text-white">{item.highestBidder ? '1+' : '0'}</p>
                                                         </div>
                                                     </div>
 
@@ -298,24 +360,100 @@ export default function EventDetailPage({ params }: { params: Promise<{ eventId:
                             <span className="text-green-400 font-bold">{liveItems.length} items live</span>
                             <span className="text-gray-600 mx-2">·</span>
                             <span className="text-gray-500">{endedItems.length} ended</span>
-                            <span className="text-gray-600 mx-2">·</span>
-                            <span className="text-gray-500">{event.items.length - liveItems.length - endedItems.length} upcoming</span>
                         </p>
                         <p className="text-xs text-gray-600 mt-1">All items are pooled into a single shareable event link for bidders.</p>
                     </div>
                     <div className="flex items-center gap-3">
-                        <button className="flex items-center gap-2 bg-white/5 border border-white/10 text-gray-300 hover:text-white hover:border-white/20 font-bold uppercase tracking-wider px-5 py-2.5 rounded-xl transition-all text-xs">
+                        <button 
+                            onClick={() => {
+                                const url = `${window.location.origin}/events/${eventId}`;
+                                navigator.clipboard.writeText(url);
+                                toast.success("Event link copied to clipboard!");
+                            }}
+                            className="flex items-center gap-2 bg-white/5 border border-white/10 text-gray-300 hover:text-white hover:border-white/20 font-bold uppercase tracking-wider px-5 py-2.5 rounded-xl transition-all text-xs"
+                        >
                             <ExternalLink size={14} /> Share Event Link
                         </button>
                         <Link
-                            href="/organizer/dashboard"
+                            href="/organizer/events"
                             className="flex items-center gap-2 bg-cyan-500 hover:bg-cyan-400 text-[#060608] font-bold uppercase tracking-wider px-5 py-2.5 rounded-xl transition-all text-xs"
                         >
-                            Back to Dashboard
+                            Back to Events List
                         </Link>
                     </div>
                 </motion.div>
             </div>
+
+            {/* Add Item Modal */}
+            {showAddItemModal && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+                    <motion.div 
+                        initial={{ opacity: 0, scale: 0.95 }}
+                        animate={{ opacity: 1, scale: 1 }}
+                        className="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-lg overflow-hidden shadow-2xl"
+                    >
+                        <div className="p-6 border-b border-slate-800 flex justify-between items-center">
+                            <h3 className="text-2xl font-bold text-white">Add Item to Pool</h3>
+                            <button onClick={() => setShowAddItemModal(false)} className="text-gray-400 hover:text-white">✕</button>
+                        </div>
+                        
+                        <form onSubmit={handleAddItem} className="p-6 space-y-4">
+                            <div>
+                                <label className="block text-sm font-medium text-gray-400 mb-1">Item Title</label>
+                                <input required type="text" value={formData.title} onChange={e => setFormData({...formData, title: e.target.value})} className="w-full bg-slate-800 border border-slate-700 rounded-lg px-4 py-2 text-white focus:border-cyan-500 focus:outline-none" placeholder="e.g. Vintage Rolex Submariner" />
+                            </div>
+                            
+                            <div className="grid grid-cols-2 gap-4">
+                                <div>
+                                    <label className="block text-sm font-medium text-gray-400 mb-1">Category</label>
+                                    <select required value={formData.category} onChange={e => setFormData({...formData, category: e.target.value})} className="w-full bg-slate-800 border border-slate-700 rounded-lg px-4 py-2 text-white focus:border-cyan-500 focus:outline-none">
+                                        <option value="Watches">Watches</option>
+                                        <option value="Collectibles">Collectibles</option>
+                                        <option value="Jewelry">Jewelry</option>
+                                        <option value="Electronics">Electronics</option>
+                                        <option value="Sneakers">Sneakers</option>
+                                        <option value="Vehicles">Vehicles</option>
+                                        <option value="Art">Art</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label className="block text-sm font-medium text-gray-400 mb-1">Starting Bid (C)</label>
+                                    <input required type="number" min="1" value={formData.startingBid} onChange={e => setFormData({...formData, startingBid: Number(e.target.value)})} className="w-full bg-slate-800 border border-slate-700 rounded-lg px-4 py-2 text-white focus:border-cyan-500 focus:outline-none" />
+                                </div>
+                            </div>
+                            
+                            <div>
+                                <label className="block text-sm font-medium text-gray-400 mb-1">Description</label>
+                                <textarea required value={formData.description} onChange={e => setFormData({...formData, description: e.target.value})} className="w-full bg-slate-800 border border-slate-700 rounded-lg px-4 py-2 text-white focus:border-cyan-500 focus:outline-none min-h-[80px]" />
+                            </div>
+                            
+                            <div>
+                                <label className="block text-sm font-medium text-gray-400 mb-1">Image URL</label>
+                                <input type="url" value={formData.imageUrl} onChange={e => setFormData({...formData, imageUrl: e.target.value})} className="w-full bg-slate-800 border border-slate-700 rounded-lg px-4 py-2 text-white focus:border-cyan-500 focus:outline-none" placeholder="https://example.com/image.jpg (Optional)" />
+                            </div>
+                            
+                            <div>
+                                <label className="block text-sm font-medium text-gray-400 mb-1">Duration (Hours)</label>
+                                <select required value={formData.durationHours} onChange={e => setFormData({...formData, durationHours: Number(e.target.value)})} className="w-full bg-slate-800 border border-slate-700 rounded-lg px-4 py-2 text-white focus:border-cyan-500 focus:outline-none">
+                                    <option value="1">1 Hour</option>
+                                    <option value="6">6 Hours</option>
+                                    <option value="12">12 Hours</option>
+                                    <option value="24">24 Hours</option>
+                                    <option value="48">48 Hours</option>
+                                    <option value="168">7 Days</option>
+                                </select>
+                            </div>
+                            
+                            <div className="pt-4 flex gap-3">
+                                <button type="button" onClick={() => setShowAddItemModal(false)} className="flex-1 px-4 py-2 bg-slate-800 hover:bg-slate-700 text-white rounded-lg font-medium transition-colors">Cancel</button>
+                                <button type="submit" disabled={isSubmitting} className="flex-1 px-4 py-2 bg-gradient-to-r from-purple-500 to-cyan-500 hover:from-purple-400 hover:to-cyan-400 text-white rounded-lg font-bold transition-all disabled:opacity-50">
+                                    {isSubmitting ? "Adding..." : "Add to Pool"}
+                                </button>
+                            </div>
+                        </form>
+                    </motion.div>
+                </div>
+            )}
         </div>
     );
 }

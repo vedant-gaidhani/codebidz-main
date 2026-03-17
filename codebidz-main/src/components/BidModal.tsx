@@ -4,6 +4,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { X, Fingerprint, Lock, CheckCircle2 } from "lucide-react";
 import { useState } from "react";
 import { placeBid } from "@/lib/bidding";
+import { auth } from "@/lib/firebase";
 import confetti from "canvas-confetti";
 import { showCustomToast } from "@/utils/toast";
 import { useUserStore } from "@/lib/store";
@@ -53,12 +54,17 @@ export function BidModal({ isOpen, onClose, auctionId, auctionTitle, currentBid 
         setStatus("IDLE");
 
         try {
-            // Using the user's previously built secure Firestore backend transaction
-            // We hardcode the user ID "user_123" for this isolated test demo as per initial architecture
+            const user = auth.currentUser;
+            if (!user) {
+                setStatus("ERROR");
+                setErrorMsg("You must be logged in to place a bid.");
+                return;
+            }
+
             const result = await placeBid({
                 auctionId,
-                userId: "user_123",
-                userName: "agent_k", // Hardcoded mock user to show on the ticker
+                userId: user.uid,
+                userName: user.displayName || user.email || "Bidder",
                 bidAmount: bidValue
             });
 

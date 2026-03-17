@@ -1,9 +1,10 @@
 "use client";
 
 import { motion, AnimatePresence } from "framer-motion";
-import { User, Wallet, Bell } from "lucide-react";
+import { User, Wallet, Loader2 } from "lucide-react";
 import { useEffect, useState, useRef } from "react";
 import { NumberTicker } from "@/components/NumberTicker";
+import toast from "react-hot-toast";
 
 import { useUserStore } from "@/lib/store";
 import { auth, db } from "@/lib/firebase";
@@ -16,6 +17,7 @@ export function FloatingNav() {
     const [deltas, setDeltas] = useState<{ id: number; amount: number }[]>([]);
     const [addOpen, setAddOpen] = useState(false);
     const [amount, setAmount] = useState("");
+    const [loadingStripe, setLoadingStripe] = useState(false);
 
     useEffect(() => {
         if (balance !== prevBalanceRef.current) {
@@ -85,9 +87,6 @@ export function FloatingNav() {
                         <Wallet size={18} />
                         <span className="absolute -top-1 -right-1 w-2 h-2 bg-cb-primary rounded-full animate-pulse" />
                     </button>
-                    <button className="text-cb-muted hover:text-white transition-colors">
-                        <Bell size={18} />
-                    </button>
                 </div>
 
             </div>
@@ -119,23 +118,39 @@ export function FloatingNav() {
                                 placeholder="Amount in credits"
                             />
                             <button
+                                disabled={loadingStripe || !amount}
                                 onClick={async () => {
                                     const val = Number(amount);
                                     if (!val || val <= 0) return;
                                     const user = auth.currentUser;
-                                    if (!user) return;
+                                    if (!user) {
+                                        toast.error("You must be logged in to purchase credits.");
+                                        return;
+                                    }
 
-                                    // TODO: replace direct balance update with Stripe webhook
-                                    await updateDoc(doc(db, "users", user.uid), {
-                                        balance: increment(val),
-                                    });
-                                    increaseBalance(val);
-                                    setAddOpen(false);
-                                    setAmount("");
+                                    setLoadingStripe(true);
+                                    try {
+                                        const res = await fetch("/api/create-checkout-session", {
+                                            method: "POST",
+                                            headers: { "Content-Type": "application/json" },
+                                            body: JSON.stringify({ uid: user.uid, amount: val })
+                                        });
+                                        const data = await res.json();
+                                        if (data.url) {
+                                            window.location.href = data.url;
+                                        } else {
+                                            toast.error(data.error || "Failed to create checkout session");
+                                            setLoadingStripe(false);
+                                        }
+                                    } catch (error) {
+                                        console.error(error);
+                                        toast.error("An error occurred connecting to Stripe.");
+                                        setLoadingStripe(false);
+                                    }
                                 }}
-                                className="w-full bg-cb-primary text-[#050A14] py-2 rounded-xl text-xs font-bold uppercase tracking-widest"
+                                className="w-full bg-cb-primary hover:bg-cyan-400 text-[#050A14] py-3 flex items-center justify-center rounded-xl text-xs font-bold uppercase tracking-widest disabled:opacity-50 transition-colors"
                             >
-                                Add Credits
+                                {loadingStripe ? <Loader2 size={16} className="animate-spin" /> : "Purchase Credits"}
                             </button>
                             <button
                                 onClick={() => setAddOpen(false)}

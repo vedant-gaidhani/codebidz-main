@@ -362,7 +362,7 @@ export default function OrganizerDashboard() {
                     <div>
                         <div className="flex items-center justify-between mb-4">
                             <h2 className="font-bebas text-2xl tracking-widest text-white">MY ITEMS</h2>
-                            <Link href="/admin/create" className="text-xs text-cyan-400 hover:text-white transition-colors flex items-center gap-1 font-bold uppercase tracking-widest">
+                            <Link href="/organizer/create" className="text-xs text-cyan-400 hover:text-white transition-colors flex items-center gap-1 font-bold uppercase tracking-widest">
                                 <Plus size={12} />Add
                             </Link>
                         </div>
@@ -373,9 +373,9 @@ export default function OrganizerDashboard() {
                                     initial={{ opacity: 0, x: 20 }}
                                     animate={{ opacity: 1, x: 0 }}
                                     transition={{ delay: i * 0.1 + 0.3 }}
-                                    className="bg-white/[0.02] border border-white/8 rounded-2xl p-4 hover:bg-white/[0.05] hover:border-cyan-500/20 transition-all group"
+                                    className="bg-white/[0.02] border border-white/8 rounded-2xl hover:bg-white/[0.05] hover:border-cyan-500/20 transition-all group overflow-hidden"
                                 >
-                                    <div className="flex items-center gap-4">
+                                    <Link href={`/auction/${item.id}`} className="flex items-center gap-4 p-4 w-full h-full">
                                         <div className="w-14 h-14 rounded-xl bg-white/10 flex items-center justify-center overflow-hidden flex-shrink-0 border border-white/10">
                                             <Star size={20} className="text-cyan-400 opacity-60" />
                                         </div>
@@ -385,7 +385,7 @@ export default function OrganizerDashboard() {
                                             <p className="text-cyan-400 font-mono font-bold text-sm mt-1">Starting {item.startingBid.toLocaleString()} C</p>
                                         </div>
                                         <ChevronRight size={16} className="text-gray-600 group-hover:text-white transition-colors flex-shrink-0" />
-                                    </div>
+                                    </Link>
                                 </motion.div>
                             ))}
                             <div className="text-center py-4 border border-dashed border-white/10 rounded-2xl text-gray-600 text-sm hover:border-cyan-500/30 hover:text-cyan-400 transition-all cursor-pointer group" onClick={() => { }}>

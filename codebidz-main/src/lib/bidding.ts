@@ -34,7 +34,7 @@ export async function placeBid({ auctionId, userId, userName, bidAmount }: Place
             const endMs = typeof endTime?.toMillis === "function" ? endTime.toMillis() : undefined;
 
             // ✅ FIX: Check if auction has ended
-            if (status !== "LIVE" || (endMs && now.getTime() >= endMs)) {
+            if (status === "ENDED" || (endMs && now.getTime() >= endMs)) {
                 throw new Error("This auction has ended. Bidding is no longer available.");
             }
 

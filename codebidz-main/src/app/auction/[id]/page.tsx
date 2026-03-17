@@ -2,6 +2,7 @@
 
 import { useState, useEffect, use } from "react";
 import Image from "next/image";
+import Link from "next/link";
 import { Sparkles, Activity, AlertTriangle, Users, PhoneCall } from "lucide-react";
 import { doc, onSnapshot, collection, query, orderBy } from "firebase/firestore";
 import { db, auth } from "@/lib/firebase";
@@ -11,6 +12,7 @@ import { VoiceChat } from "@/components/VoiceChat";
 import { VoiceInvitationsPanel } from "@/components/VoiceInvitationsPanel";
 import { createVoiceRoom, getMyVoiceRooms, sendVoiceInvite, getMyVoiceInvites, respondToVoiceInvite, VoiceInvite } from "@/lib/voice";
 import { findUserByIdentifier } from "@/lib/users";
+import { useUserStore } from "@/lib/store";
 
 
 type AuctionStatus = "LIVE" | "UPCOMING" | "ENDED";
@@ -32,6 +34,8 @@ interface AuctionDoc {
 
 export default function AuctionItemPage({ params }: { params: Promise<{ id: string }> }) {
     const { id } = use(params);
+
+    const { uid } = useUserStore();
 
     const [auctionData, setAuctionData] = useState<AuctionDoc | null>(null);
     const formattedName = auctionData?.title || id.split("-").map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
@@ -304,11 +308,10 @@ export default function AuctionItemPage({ params }: { params: Promise<{ id: stri
                             <div className="absolute inset-4 border border-white/5 rounded-3xl transition-all duration-500 group-hover:inset-3 group-hover:border-cyan-500/40 z-20 pointer-events-none"></div>
 
                             {auctionData && auctionData.imageUrl ? (
-                                <Image
+                                <img
                                     src={auctionData.imageUrl}
                                     alt={auctionData.title}
-                                    fill
-                                    className="object-cover transition-transform duration-700 group-hover:scale-105 z-10 opacity-90"
+                                    className="object-cover transition-transform duration-700 group-hover:scale-105 z-10 opacity-90 absolute w-full h-full inset-0"
                                 />
                             ) : (
                                 <div className="text-center z-10 transform transition-transform duration-500 group-hover:scale-105">
@@ -403,26 +406,34 @@ export default function AuctionItemPage({ params }: { params: Promise<{ id: stri
                             <div className={`h-px w-full my-2 transition-colors ${isOutbid ? 'bg-gradient-to-r from-red-500/50 via-white/10 to-transparent' : 'bg-gradient-to-r from-cyan-500/50 via-white/10 to-transparent'}`}></div>
 
                             {/* Bidding Input Row */}
-                            <div className="flex flex-col sm:flex-row gap-4 relative z-10">
-                                <div className="relative flex-1 group">
-                                    <span className="absolute left-4 top-1/2 -translate-y-1/2 text-cyan-500 font-bold">C</span>
-                                    <input
-                                        type="number"
-                                        value={bidInput}
-                                        onChange={(e) => setBidInput(e.target.value)}
-                                        placeholder={`Min. ${(currentBid + 100).toLocaleString()}`}
+                            {uid ? (
+                                <div className="flex flex-col sm:flex-row gap-4 relative z-10">
+                                    <div className="relative flex-1 group">
+                                        <span className="absolute left-4 top-1/2 -translate-y-1/2 text-cyan-500 font-bold">C</span>
+                                        <input
+                                            type="number"
+                                            value={bidInput}
+                                            onChange={(e) => setBidInput(e.target.value)}
+                                            placeholder={`Min. ${(currentBid + 100).toLocaleString()}`}
+                                            disabled={!auctionData || timeLeft <= 0 || actualStatus !== "LIVE"}
+                                            className="w-full bg-black/60 border border-white/10 rounded-xl pl-10 pr-4 py-4 text-white outline-none focus:border-cyan-500/50 focus:bg-cyan-500/5 transition-all font-mono placeholder:text-gray-600 text-lg group-hover:border-white/20 disabled:opacity-50"
+                                        />
+                                    </div>
+                                    <button
+                                        onClick={handlePlaceBid}
                                         disabled={!auctionData || timeLeft <= 0 || actualStatus !== "LIVE"}
-                                        className="w-full bg-black/60 border border-white/10 rounded-xl pl-10 pr-4 py-4 text-white outline-none focus:border-cyan-500/50 focus:bg-cyan-500/5 transition-all font-mono placeholder:text-gray-600 text-lg group-hover:border-white/20 disabled:opacity-50"
-                                    />
+                                        className="bg-cyan-500 hover:bg-cyan-400 text-[#060608] font-bold uppercase tracking-wider px-8 py-4 rounded-xl transition-all transform hover:-translate-y-1 active:translate-y-0 active:scale-95 shadow-[0_0_20px_rgba(6,182,212,0.2)] hover:shadow-[0_0_40px_rgba(6,182,212,0.4)] whitespace-nowrap disabled:opacity-50 disabled:hover:translate-y-0"
+                                    >
+                                        Place Bid
+                                    </button>
                                 </div>
-                                <button
-                                    onClick={handlePlaceBid}
-                                    disabled={!auctionData || timeLeft <= 0 || actualStatus !== "LIVE"}
-                                    className="bg-cyan-500 hover:bg-cyan-400 text-[#060608] font-bold uppercase tracking-wider px-8 py-4 rounded-xl transition-all transform hover:-translate-y-1 active:translate-y-0 active:scale-95 shadow-[0_0_20px_rgba(6,182,212,0.2)] hover:shadow-[0_0_40px_rgba(6,182,212,0.4)] whitespace-nowrap disabled:opacity-50 disabled:hover:translate-y-0"
-                                >
-                                    Place Bid
-                                </button>
-                            </div>
+                            ) : (
+                                <div className="relative z-10">
+                                    <Link href="/login" className="block w-full text-center bg-gray-800 hover:bg-gray-700 text-gray-300 font-bold uppercase tracking-wider px-8 py-4 rounded-xl transition-all shadow-lg whitespace-nowrap border border-gray-600">
+                                        Please Log In To Bid
+                                    </Link>
+                                </div>
+                            )}
                         </div>
 
                         {/* AI Suggestion Card (The "Generative AI" Hackathon Bait) */}
